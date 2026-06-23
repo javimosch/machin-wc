@@ -1,0 +1,95 @@
+// machin-wc — a `wc` clone, written in machin (MFL). Counts lines, words, and
+// bytes of stdin or a file. The byte count is why it needs read_stdin: the
+// line-based input() can't reproduce the exact bytes (it strips newlines and
+// loses the trailing-newline distinction), so it can't count them. Built on
+// machin's read_stdin builtin + the flags.src parser (vendored).
+//
+//   machin-wc file.txt          lines words bytes
+//   cat file | machin-wc -l     line count only
+//   printf 'no newline' | machin-wc -c   exact byte count (8)
+
+func usage_wc() {
+    println("machin-wc - count lines, words, and bytes")
+    println("")
+    println("usage: machin-wc [flags] [file]")
+    println("  -l, --lines   print the newline count")
+    println("  -w, --words   print the word count")
+    println("  -c, --bytes   print the byte count")
+    println("  -h, --help    this help")
+    println("with no flags prints all three; reads stdin when no file is given")
+}
+
+func is_space(c) (b) {
+    b = false
+    if c == " " { b = true }
+    if c == "\n" { b = true }
+    if c == "\t" { b = true }
+    if c == "\r" { b = true }
+}
+
+func main() {
+    fs := new_flags("machin-wc")
+    fs = flag_bool(fs, "lines", "l", "print the newline count")
+    fs = flag_bool(fs, "words", "w", "print the word count")
+    fs = flag_bool(fs, "bytes", "c", "print the byte count")
+    fs = parse_flags(fs, args())
+    if flag_on(fs, "help") {
+        usage_wc()
+        return
+    }
+
+    rest := flag_args(fs)
+    content := ""
+    if len(rest) >= 1 {
+        content = read_file(rest[0])
+    }
+    if len(rest) < 1 {
+        content = read_stdin()
+    }
+
+    bytes := len(content)
+    lines := 0
+    words := 0
+    inword := false
+    i := 0
+    for i < bytes {
+        c := substr(content, i, i+1)
+        if c == "\n" {
+            lines = lines + 1
+        }
+        if is_space(c) {
+            inword = false
+        }
+        if is_space(c) == false {
+            if inword == false {
+                words = words + 1
+                inword = true
+            }
+        }
+        i = i + 1
+    }
+
+    // default to all three counts when no flag is given
+    showL := flag_on(fs, "lines")
+    showW := flag_on(fs, "words")
+    showC := flag_on(fs, "bytes")
+    if showL == false {
+        if showW == false {
+            if showC == false {
+                showL = true
+                showW = true
+                showC = true
+            }
+        }
+    }
+
+    parts := []string{}
+    if showL { parts = append(parts, str(lines)) }
+    if showW { parts = append(parts, str(words)) }
+    if showC { parts = append(parts, str(bytes)) }
+    out := join(parts, " ")
+    if len(rest) >= 1 {
+        out = out + " " + rest[0]
+    }
+    println(out)
+}
